@@ -1,0 +1,18 @@
+[project]
+name = "comfyui-openai-image-relay"
+description = "ComfyUI custom nodes for OpenAI-compatible image generation and editing (/v1/images/generations & /v1/images/edits) with configurable base_url, b64/url fallback, and gpt-image presets."
+version = "0.1.0"
+license = { file = "LICENSE" }
+dependencies = [
+  "numpy",
+  "Pillow",
+  "requests",
+]
+
+[project.urls]
+Repository = "https://github.com/66code-cc/ComfyUI-OpenAI-Image-Relay"
+
+[tool.comfy]
+PublisherId = "66code"
+DisplayName = "OpenAI Compatible Image Relay"
+Icon = ""
