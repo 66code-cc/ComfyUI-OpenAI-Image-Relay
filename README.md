@@ -1,8 +1,8 @@
 # ComfyUI-OpenAI-Image-Relay
 
-Clean ComfyUI custom nodes for **any OpenAI-compatible `/v1/images/generations` & `/v1/images/edits` gateway** — supporting configurable `base_url`, automatic `b64_json` / remote URL / nested response normalization, batch outputs, and image-to-image + mask editing.
+> **Language / 语言**：**English** | [简体中文](./README.zh-CN.md)
 
-> 通用 ComfyUI 生图与改图节点：支持任意 OpenAI 兼容图片 API 网关（官方 OpenAI、自建 New API / Sub2API 或 66code 等聚合网关），无需为不同中转站反复改代码。
+Clean ComfyUI custom nodes for **any OpenAI-compatible `/v1/images/generations` & `/v1/images/edits` gateway** — supporting configurable `base_url`, automatic `b64_json` / remote URL / nested response normalization, batch outputs, and image-to-image + mask editing.
 
 ---
 
