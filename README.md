@@ -41,13 +41,19 @@ Maintained by [66code](https://66code.cc), works with any OpenAI-compatible gate
 
 - **Base URL**: `https://api.66code.cc/v1`
 - **Budget 1K presets (`-lite`)**: 7 exact SKUs (`gpt-image-2-lite`, `gpt-image-2.5-lite`, `gpt-image-2.5-flare-lite`, `gpt-image-2.5-sunburst-lite`, `gpt-image-2.6-lite`, `gpt-image-2.6-flare-lite`, `gpt-image-2.6-sunburst-lite`), **¥0.005 / image** (1K only, ¥5 per 1,000 images; check live pricing at `GET https://api.66code.cc/api/v1/pricing/models`)
-- **Enterprise tier (`-ent`) & other image models**: `gpt-image-*-ent` at **¥0.20 / image**, `nano-banana*` at **¥0.10 / image** (always check the live public pricing API for real-time rates across all 145 models)
+- **Enterprise tier (`-ent`) & other image models**: `gpt-image-*-ent` at **¥0.20 / image**, `nano-banana-3` at **¥0.12 / image**, earlier `nano-banana*` SKUs at **¥0.10 / image** (always check the live public pricing API for real-time rates across all 149 models)
 - **Trial credit**: New accounts receive ¥0.80 credit (≈ 160 images at the ¥0.005 1K `-lite` tier; higher tiers consume proportionally more)
 - **Region notice**: Service availability follows upstream provider supported regions (mainland China is not on the supported region list).
 
 For official OpenAI or self-hosted New API / Sub2API, simply replace `base_url` (e.g. `https://api.openai.com/v1`) and pick or type your model ID in `custom_model`.
 
 ---
+
+## Related 66code-cc Open-Source Projects
+
+- [`66code-cc/66code-examples`](https://github.com/66code-cc/66code-examples) — Minimal cURL, Python (streaming), Node.js & image generation examples plus Claude Code / Codex / Cursor configs
+- [`66code-cc/mcp-openai-image`](https://github.com/66code-cc/mcp-openai-image) — Zero-dep MCP server for image generation & masked editing inside Claude Code, Cursor, Cline & Cherry Studio
+- [`66code-cc/llm-downgrade-check`](https://github.com/66code-cc/llm-downgrade-check) — Zero-dep CLI to test OpenAI & Anthropic relays for model fidelity drift
 
 ## Tests
 
