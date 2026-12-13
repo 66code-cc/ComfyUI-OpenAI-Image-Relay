@@ -2,7 +2,11 @@
 
 > **Language / 语言**：**English** | [简体中文](./README.zh-CN.md)
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/66code-cc/ComfyUI-OpenAI-Image-Relay/blob/main/notebooks/66code_5li_draft_plus_colab_upscale.ipynb)
+
 Clean ComfyUI custom nodes for **any OpenAI-compatible `/v1/images/generations` & `/v1/images/edits` gateway** — supporting configurable `base_url`, automatic `b64_json` / remote URL / nested response normalization, batch outputs, and image-to-image + mask editing.
+
+> **Try it in 30 seconds (no local ComfyUI required):** Click **Open In Colab** above to run the hybrid workflow — generate 4× 1K draft compositions cheaply via API (e.g. ¥0.005/image `-lite` presets) and upscale only the winner on Colab GPU with Real-ESRGAN.
 
 ---
 

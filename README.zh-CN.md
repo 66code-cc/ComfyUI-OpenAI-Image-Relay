@@ -2,7 +2,11 @@
 
 > **语言 / Language**：[English](./README.md) | **简体中文**
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/66code-cc/ComfyUI-OpenAI-Image-Relay/blob/main/notebooks/66code_5li_draft_plus_colab_upscale.ipynb)
+
 面向**任意 OpenAI 兼容 `/v1/images/generations` 与 `/v1/images/edits` 网关**的轻量 ComfyUI 自定义节点。支持自由配置 `base_url`、自动兼容 `b64_json` / 远程图片 URL / 嵌套结构返回、批量张量输出，以及接 ComfyUI `IMAGE` 与 `MASK` 完成图生图和蒙版局部重绘。
+
+> **免本地安装 · 30 秒云端试玩**：点击上方 **Open In Colab** 即可运行「5 厘 1K API 批量抽构图 + Colab GPU Real-ESRGAN 精选图超分」混合工作流笔记本。
 
 ---
 
