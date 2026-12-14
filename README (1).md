@@ -1,0 +1,60 @@
+# ComfyUI-OpenAI-Image-Relay
+
+Clean ComfyUI custom nodes for **any OpenAI-compatible `/v1/images/generations` & `/v1/images/edits` gateway** — supporting configurable `base_url`, automatic `b64_json` / remote URL / nested response normalization, batch outputs, and image-to-image + mask editing.
+
+> 通用 ComfyUI 生图与改图节点：支持任意 OpenAI 兼容图片 API 网关（官方 OpenAI、自建 New API / Sub2API 或 66code 等聚合网关），无需为不同中转站反复改代码。
+
+---
+
+## Included Nodes
+
+| Display Name | Endpoint | Highlights |
+|---|---|---|
+| **OpenAI Compatible Image Generate (Relay)** | `POST /v1/images/generations` | Configurable `base_url`, preset + `custom_model` override, `n=1..8` batch tensor output, `seed` for cache re-roll |
+| **OpenAI Compatible Image Edit (Relay)** | `POST /v1/images/edits` | Connects directly to ComfyUI `IMAGE` and optional `MASK` inputs for background swaps, restyling, and inpainting |
+
+---
+
+## Installation
+
+### Via ComfyUI Manager
+1. Open **ComfyUI Manager → Install via Git URL**.
+2. Paste this repository URL and restart ComfyUI.
+
+### Manual
+```bash
+cd ComfyUI/custom_nodes
+git clone https://github.com/66code-cc/ComfyUI-OpenAI-Image-Relay.git
+cd ComfyUI-OpenAI-Image-Relay
+pip install -r requirements.txt
+```
+
+---
+
+## Configuration
+
+Set `OPENAI_API_KEY` in your environment (recommended so workflows don't leak keys when shared), or fill `api_key` in the node.
+
+### Tested Gateway Example: 66code
+
+Maintained by [66code](https://66code.cc), works with any OpenAI-compatible gateway:
+
+- **Base URL**: `https://api.66code.cc/v1`
+- **Budget 1K presets (`-lite`)**: 7 exact SKUs (`gpt-image-2-lite`, `gpt-image-2.5-lite`, `gpt-image-2.5-flare-lite`, `gpt-image-2.5-sunburst-lite`, `gpt-image-2.6-lite`, `gpt-image-2.6-flare-lite`, `gpt-image-2.6-sunburst-lite`), **¥0.005 / image** (1K only, ¥5 per 1,000 images; check live pricing at `GET https://api.66code.cc/api/v1/pricing/models`)
+- **Enterprise tier (`-ent`) & other image models**: `gpt-image-*-ent` at **¥0.20 / image**, `nano-banana*` at **¥0.10 / image** (always check the live public pricing API for real-time rates across all 145 models)
+- **Trial credit**: New accounts receive ¥0.80 credit (≈ 160 images at the ¥0.005 1K `-lite` tier; higher tiers consume proportionally more)
+- **Region notice**: Service availability follows upstream provider supported regions (mainland China is not on the supported region list).
+
+For official OpenAI or self-hosted New API / Sub2API, simply replace `base_url` (e.g. `https://api.openai.com/v1`) and pick or type your model ID in `custom_model`.
+
+---
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+## License
+
+MIT

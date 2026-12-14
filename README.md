@@ -53,6 +53,12 @@ For official OpenAI or self-hosted New API / Sub2API, simply replace `base_url` 
 
 ---
 
+## Image API Benchmarks & Troubleshooting
+
+- **Commercial Image Comparison**: [Seedream 5.5 vs Nano Banana 3 vs Grok Imagine 2.0 vs GPT-Image 2.6 Lite](https://66code.cc/en/seedream-5-5-vs-nano-banana-3-vs-gpt-image-2-6.html?utm_source=github&utm_medium=readme&utm_campaign=comfyui_relay)
+- **ComfyUI Hybrid Workflow Guide**: [66code.cc/integrations/comfyui.html](https://66code.cc/integrations/comfyui.html?utm_source=github&utm_medium=readme&utm_campaign=comfyui_relay)
+- **Troubleshooting**: [Fix Fake Checkerboard Transparency, White Halo & 524 Timeouts](https://66code.cc/en/troubleshooting/gpt-image-transparent-background-fix.html?utm_source=github&utm_medium=readme&utm_campaign=comfyui_relay)
+
 ## Related 66code-cc Open-Source Projects
 
 - [`66code-cc/66code-examples`](https://github.com/66code-cc/66code-examples) — Minimal cURL, Python (streaming), Node.js & image generation examples plus Claude Code / Codex / Cursor configs
