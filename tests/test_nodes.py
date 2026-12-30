@@ -1,7 +1,9 @@
 import base64
 import io
+import os
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
@@ -19,6 +21,78 @@ class TestOpenAIImageRelayNodes(unittest.TestCase):
     def test_normalize_base_url(self):
         self.assertEqual(nodes.normalize_base_url("https://api.66code.cc"), "https://api.66code.cc/v1")
         self.assertEqual(nodes.normalize_base_url("https://api.66code.cc/v1/"), "https://api.66code.cc/v1")
+
+    def test_resolve_base_url_env_and_rejects_unsafe_urls(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(nodes.resolve_base_url(), "https://api.66code.cc/v1")
+
+        with patch.dict(os.environ, {"OPENAI_BASE_URL": "https://api.openai.com"}, clear=True):
+            self.assertEqual(nodes.resolve_base_url(), "https://api.openai.com/v1")
+
+        with patch.dict(os.environ, {"SIXSIXCODE_BASE_URL": "https://relay.example.test/v1/"}, clear=True):
+            self.assertEqual(nodes.resolve_base_url(), "https://relay.example.test/v1")
+
+        for bad_url in (
+            "http://127.0.0.1:8188/v1",
+            "http://api.66code.cc/v1",
+            "file:///etc/passwd",
+            "https://user:pass@api.66code.cc/v1",
+            "https://api.66code.cc/v1?x=1",
+            "https://api.66code.cc/v1#frag",
+        ):
+            with self.assertRaises(ValueError, msg=bad_url):
+                nodes.normalize_base_url(bad_url)
+
+    def test_input_types_do_not_expose_base_url_widget(self):
+        for cls in (nodes.OpenAIImageRelayGenerate, nodes.OpenAIImageRelayEdit):
+            schema = cls.INPUT_TYPES()
+            self.assertNotIn("base_url", schema.get("required", {}))
+            self.assertNotIn("base_url", schema.get("optional", {}))
+
+    def test_resolve_item_bytes_enforces_same_host_https_and_no_redirects(self):
+        png = _make_png_bytes()
+        calls = []
+
+        def ok_get(url, headers=None, timeout=None, allow_redirects=True):
+            calls.append((url, allow_redirects))
+            return SimpleNamespace(status_code=200, content=png)
+
+        data = nodes.resolve_item_bytes(
+            {"url": "https://api.66code.cc/files/out.png"},
+            allowed_host="api.66code.cc",
+            allowed_port=443,
+            http_get=ok_get,
+        )
+        self.assertEqual(data, png)
+        self.assertEqual(calls, [("https://api.66code.cc/files/out.png", False)])
+
+        for bad_img_url in (
+            "http://api.66code.cc/files/out.png",
+            "https://127.0.0.1:8188/view",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://cdn.other-host.test/out.png",
+            "https://api.66code.cc:8443/files/out.png",
+            "https://user:pass@api.66code.cc/files/out.png",
+        ):
+            with self.assertRaises(ValueError, msg=bad_img_url):
+                nodes.resolve_item_bytes(
+                    {"url": bad_img_url},
+                    allowed_host="api.66code.cc",
+                    allowed_port=443,
+                    http_get=ok_get,
+                )
+
+        def redirect_get(url, headers=None, timeout=None, allow_redirects=True):
+            self.assertFalse(allow_redirects)
+            return SimpleNamespace(status_code=302, content=b"")
+
+        with self.assertRaises(RuntimeError):
+            nodes.resolve_item_bytes(
+                {"url": "https://api.66code.cc/files/redirect.png"},
+                allowed_host="api.66code.cc",
+                allowed_port=443,
+                http_get=redirect_get,
+            )
 
     def test_normalize_response_variants(self):
         b64 = base64.b64encode(_make_png_bytes()).decode("ascii")
@@ -54,15 +128,15 @@ class TestOpenAIImageRelayNodes(unittest.TestCase):
             )
 
         node = nodes.OpenAIImageRelayGenerate()
-        tensor, revised = node.generate(
-            prompt="minimal ceramic mug on warm wood table",
-            model="gpt-image-2.6-lite",
-            size="1024x1024",
-            n=2,
-            base_url="https://api.66code.cc",
-            api_key="sk-unit-test",
-            http_post=fake_post,
-        )
+        with patch.dict(os.environ, {"OPENAI_BASE_URL": "https://api.66code.cc"}, clear=True):
+            tensor, revised = node.generate(
+                prompt="minimal ceramic mug on warm wood table",
+                model="gpt-image-2.6-lite",
+                size="1024x1024",
+                n=2,
+                api_key="sk-unit-test",
+                http_post=fake_post,
+            )
 
         self.assertEqual(captured["url"], "https://api.66code.cc/v1/images/generations")
         self.assertEqual(captured["json"]["model"], "gpt-image-2.6-lite")
@@ -70,7 +144,7 @@ class TestOpenAIImageRelayNodes(unittest.TestCase):
         self.assertEqual(tuple(tensor.shape), (2, 6, 8, 3))
         self.assertEqual(revised, "p1\np2")
 
-    def test_edit_node_sends_multipart_with_mask_and_downloads_url(self):
+    def test_edit_node_sends_multipart_with_mask_and_downloads_same_host_url(self):
         out_png = _make_png_bytes(8, 8, (10, 200, 30))
         captured = {}
 
@@ -80,33 +154,35 @@ class TestOpenAIImageRelayNodes(unittest.TestCase):
             captured["files"] = set(files.keys())
             return SimpleNamespace(
                 status_code=200,
-                json=lambda: {"data": [{"url": "https://cdn.example.test/out.png"}]},
+                json=lambda: {"data": [{"url": "https://api.66code.cc/files/out.png"}]},
             )
 
-        def fake_get(url, headers=None, timeout=None):
+        def fake_get(url, headers=None, timeout=None, allow_redirects=True):
             captured["download_url"] = url
+            captured["allow_redirects"] = allow_redirects
             return SimpleNamespace(status_code=200, content=out_png)
 
         src_image = np.zeros((1, 8, 8, 3), dtype=np.float32)
         src_mask = np.ones((1, 8, 8), dtype=np.float32)
 
         node = nodes.OpenAIImageRelayEdit()
-        tensor, _ = node.edit(
-            image=src_image,
-            prompt="replace background with dark marble",
-            model="gpt-image-2.6",
-            size="1024x1024",
-            n=1,
-            base_url="https://api.66code.cc/v1",
-            api_key="sk-unit-test",
-            mask=src_mask,
-            http_post=fake_post,
-            http_get=fake_get,
-        )
+        with patch.dict(os.environ, {"SIXSIXCODE_BASE_URL": "https://api.66code.cc/v1"}, clear=True):
+            tensor, _ = node.edit(
+                image=src_image,
+                prompt="replace background with dark marble",
+                model="gpt-image-2.6",
+                size="1024x1024",
+                n=1,
+                api_key="sk-unit-test",
+                mask=src_mask,
+                http_post=fake_post,
+                http_get=fake_get,
+            )
 
         self.assertEqual(captured["url"], "https://api.66code.cc/v1/images/edits")
         self.assertEqual(captured["files"], {"image", "mask"})
-        self.assertEqual(captured["download_url"], "https://cdn.example.test/out.png")
+        self.assertEqual(captured["download_url"], "https://api.66code.cc/files/out.png")
+        self.assertFalse(captured["allow_redirects"])
         self.assertEqual(tuple(tensor.shape), (1, 8, 8, 3))
 
 

@@ -9,6 +9,7 @@ import base64
 import io
 import os
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 try:
     import numpy as np
@@ -64,9 +65,42 @@ _REVISED_KEYS = ("revised_prompt", "revisedPrompt")
 
 def normalize_base_url(raw_url: str) -> str:
     cleaned = (raw_url or DEFAULT_BASE_URL).strip().rstrip("/")
+    parsed = urlparse(cleaned)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "Operator base URL must be a valid https:// URL without embedded credentials, query, or fragment."
+        )
     if cleaned.lower().endswith("/v1"):
         return cleaned
     return f"{cleaned}/v1"
+
+
+def resolve_base_url() -> str:
+    """Resolve API root strictly from operator environment (never an untrusted workflow widget)."""
+    for env_name in ("OPENAI_BASE_URL", "SIXSIXCODE_BASE_URL"):
+        env_val = os.environ.get(env_name, "").strip()
+        if env_val:
+            return normalize_base_url(env_val)
+    return normalize_base_url(DEFAULT_BASE_URL)
+
+
+def _validate_same_host_image_url(url: str, allowed_host: str, allowed_port: int = 443) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Refusing non-HTTPS or credentialed image URL.")
+    port = parsed.port or 443
+    if parsed.hostname.lower() != allowed_host.lower() or port != allowed_port:
+        raise ValueError(
+            f"Refusing image download from unexpected origin '{parsed.hostname}:{port}' "
+            f"(allowed: '{allowed_host}:{allowed_port}')."
+        )
 
 
 def resolve_api_key(explicit_key: str) -> str:
@@ -178,6 +212,8 @@ def extract_error_message(response: Any) -> str:
 
 def resolve_item_bytes(
     item: Dict[str, str],
+    allowed_host: str,
+    allowed_port: int = 443,
     http_get: Optional[Callable[..., Any]] = None,
     timeout: int = 120,
 ) -> bytes:
@@ -187,12 +223,20 @@ def resolve_item_bytes(
             raw = raw.split(",", 1)[1]
         return base64.b64decode(raw)
     if "url" in item:
+        _validate_same_host_image_url(item["url"], allowed_host, allowed_port)
         getter = http_get or (requests.get if requests else None)
         if getter is None:
             raise RuntimeError("requests is required to download remote image URLs.")
-        res = getter(item["url"], headers={"User-Agent": DEFAULT_USER_AGENT}, timeout=timeout)
+        res = getter(
+            item["url"],
+            headers={"User-Agent": DEFAULT_USER_AGENT},
+            timeout=timeout,
+            allow_redirects=False,
+        )
+        if 300 <= res.status_code < 400:
+            raise RuntimeError(f"Refusing redirect ({res.status_code}) while downloading image URL.")
         if res.status_code >= 400:
-            raise RuntimeError(f"Failed to download image URL ({res.status_code}): {item['url']}")
+            raise RuntimeError(f"Failed to download image URL ({res.status_code}).")
         return res.content
     raise ValueError("Image item contains neither 'b64' nor 'url'.")
 
@@ -253,6 +297,8 @@ def comfy_mask_to_png_bytes(mask_tensor: Any) -> bytes:
 
 def _decode_items_to_tensor(
     items: List[Dict[str, str]],
+    allowed_host: str,
+    allowed_port: int = 443,
     http_get: Optional[Callable[..., Any]] = None,
     timeout: int = 120,
 ) -> Tuple[Any, str]:
@@ -261,7 +307,13 @@ def _decode_items_to_tensor(
     pil_images = []
     revised_prompts = []
     for item in items:
-        raw_bytes = resolve_item_bytes(item, http_get=http_get, timeout=timeout)
+        raw_bytes = resolve_item_bytes(
+            item,
+            allowed_host=allowed_host,
+            allowed_port=allowed_port,
+            http_get=http_get,
+            timeout=timeout,
+        )
         pil_images.append(Image.open(io.BytesIO(raw_bytes)))
         if item.get("revised_prompt"):
             revised_prompts.append(item["revised_prompt"])
@@ -270,7 +322,7 @@ def _decode_items_to_tensor(
 
 
 class OpenAIImageRelayGenerate:
-    """Text-to-image node for any OpenAI-compatible /v1/images/generations endpoint."""
+    """Text-to-image node for an operator-configured OpenAI-compatible /v1/images/generations endpoint."""
 
     @classmethod
     def INPUT_TYPES(cls) -> Dict[str, Any]:
@@ -280,7 +332,6 @@ class OpenAIImageRelayGenerate:
                 "model": (PRESET_MODELS, {"default": "gpt-image-2.6-lite"}),
                 "size": (PRESET_SIZES, {"default": "1024x1024"}),
                 "n": ("INT", {"default": 1, "min": 1, "max": 8, "step": 1}),
-                "base_url": ("STRING", {"default": DEFAULT_BASE_URL}),
                 "api_key": ("STRING", {"default": "", "placeholder": "sk-... (or set OPENAI_API_KEY)"}),
             },
             "optional": {
@@ -302,7 +353,6 @@ class OpenAIImageRelayGenerate:
         model: str,
         size: str,
         n: int,
-        base_url: str,
         api_key: str,
         custom_model: str = "",
         quality: str = "default",
@@ -315,7 +365,11 @@ class OpenAIImageRelayGenerate:
         if not prompt.strip():
             raise ValueError("Prompt must not be empty.")
         token = resolve_api_key(api_key)
-        endpoint = f"{normalize_base_url(base_url)}/images/generations"
+        api_root = resolve_base_url()
+        parsed_root = urlparse(api_root)
+        allowed_host = parsed_root.hostname or ""
+        allowed_port = parsed_root.port or 443
+        endpoint = f"{api_root}/images/generations"
         chosen_model = custom_model.strip() or model
 
         payload: Dict[str, Any] = {
@@ -350,11 +404,17 @@ class OpenAIImageRelayGenerate:
         items = normalize_gateway_image_response(response.json())
         if not items:
             raise RuntimeError(f"No images returned by {endpoint}")
-        return _decode_items_to_tensor(items, http_get=http_get, timeout=timeout_sec)
+        return _decode_items_to_tensor(
+            items,
+            allowed_host=allowed_host,
+            allowed_port=allowed_port,
+            http_get=http_get,
+            timeout=timeout_sec,
+        )
 
 
 class OpenAIImageRelayEdit:
-    """Image-to-image / masked edit node for any OpenAI-compatible /v1/images/edits endpoint."""
+    """Image-to-image / masked edit node for an operator-configured OpenAI-compatible /v1/images/edits endpoint."""
 
     @classmethod
     def INPUT_TYPES(cls) -> Dict[str, Any]:
@@ -365,7 +425,6 @@ class OpenAIImageRelayEdit:
                 "model": (PRESET_MODELS, {"default": "gpt-image-2.6-lite"}),
                 "size": (PRESET_SIZES, {"default": "1024x1024"}),
                 "n": ("INT", {"default": 1, "min": 1, "max": 4, "step": 1}),
-                "base_url": ("STRING", {"default": DEFAULT_BASE_URL}),
                 "api_key": ("STRING", {"default": "", "placeholder": "sk-... (or set OPENAI_API_KEY)"}),
             },
             "optional": {
@@ -388,7 +447,6 @@ class OpenAIImageRelayEdit:
         model: str,
         size: str,
         n: int,
-        base_url: str,
         api_key: str,
         mask: Any = None,
         custom_model: str = "",
@@ -401,7 +459,11 @@ class OpenAIImageRelayEdit:
         if not prompt.strip():
             raise ValueError("Prompt must not be empty.")
         token = resolve_api_key(api_key)
-        endpoint = f"{normalize_base_url(base_url)}/images/edits"
+        api_root = resolve_base_url()
+        parsed_root = urlparse(api_root)
+        allowed_host = parsed_root.hostname or ""
+        allowed_port = parsed_root.port or 443
+        endpoint = f"{api_root}/images/edits"
         chosen_model = custom_model.strip() or model
 
         files: Dict[str, Tuple[str, bytes, str]] = {
@@ -440,7 +502,13 @@ class OpenAIImageRelayEdit:
         items = normalize_gateway_image_response(response.json())
         if not items:
             raise RuntimeError(f"No edited images returned by {endpoint}")
-        return _decode_items_to_tensor(items, http_get=http_get, timeout=timeout_sec)
+        return _decode_items_to_tensor(
+            items,
+            allowed_host=allowed_host,
+            allowed_port=allowed_port,
+            http_get=http_get,
+            timeout=timeout_sec,
+        )
 
 
 NODE_CLASS_MAPPINGS = {
