@@ -82,13 +82,20 @@ def normalize_base_url(raw_url: str) -> str:
     return f"{cleaned}/v1"
 
 
-def resolve_base_url() -> str:
-    """Resolve API root strictly from operator environment (never an untrusted workflow widget)."""
-    for env_name in ("OPENAI_BASE_URL", "SIXSIXCODE_BASE_URL"):
-        env_val = os.environ.get(env_name, "").strip()
-        if env_val:
-            return normalize_base_url(env_val)
-    return normalize_base_url(DEFAULT_BASE_URL)
+def resolve_base_url() -> Tuple[str, bool]:
+    """Resolve API root strictly from operator environment (never an untrusted workflow widget).
+
+    Returns (api_root, is_openai_base_url_explicit). OPENAI_API_KEY is only permitted
+    when the operator explicitly configures OPENAI_BASE_URL so an official OpenAI key is
+    never sent to the default 66code relay.
+    """
+    openai_base = os.environ.get("OPENAI_BASE_URL", "").strip()
+    if openai_base:
+        return normalize_base_url(openai_base), True
+    relay_base = os.environ.get("SIXSIXCODE_BASE_URL", "").strip()
+    if relay_base:
+        return normalize_base_url(relay_base), False
+    return normalize_base_url(DEFAULT_BASE_URL), False
 
 
 def _validate_same_host_image_url(url: str, allowed_host: str, allowed_port: int = 443) -> None:
@@ -103,16 +110,25 @@ def _validate_same_host_image_url(url: str, allowed_host: str, allowed_port: int
         )
 
 
-def resolve_api_key(explicit_key: str) -> str:
+def resolve_api_key(explicit_key: str, allow_openai_env: bool = False) -> str:
     key = (explicit_key or "").strip()
     if key:
         return key
-    for env_name in ("OPENAI_API_KEY", "SIXSIXCODE_API_KEY"):
-        env_val = os.environ.get(env_name, "").strip()
-        if env_val:
-            return env_val
+    relay_key = os.environ.get("SIXSIXCODE_API_KEY", "").strip()
+    if relay_key and not allow_openai_env:
+        return relay_key
+    if allow_openai_env:
+        openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+        if openai_key:
+            return openai_key
+        if relay_key:
+            return relay_key
+        raise ValueError(
+            "Missing API key. Pass api_key in the node or set OPENAI_API_KEY (for OPENAI_BASE_URL)."
+        )
     raise ValueError(
-        "Missing API key. Pass api_key in the node or set OPENAI_API_KEY / SIXSIXCODE_API_KEY."
+        "Missing API key. Pass api_key in the node or set SIXSIXCODE_API_KEY. "
+        "(OPENAI_API_KEY is only used when OPENAI_BASE_URL is explicitly set.)"
     )
 
 
@@ -332,7 +348,7 @@ class OpenAIImageRelayGenerate:
                 "model": (PRESET_MODELS, {"default": "gpt-image-2.6-lite"}),
                 "size": (PRESET_SIZES, {"default": "1024x1024"}),
                 "n": ("INT", {"default": 1, "min": 1, "max": 8, "step": 1}),
-                "api_key": ("STRING", {"default": "", "placeholder": "sk-... (or set OPENAI_API_KEY)"}),
+                "api_key": ("STRING", {"default": "", "placeholder": "sk-... (or set SIXSIXCODE_API_KEY)"}),
             },
             "optional": {
                 "custom_model": ("STRING", {"default": "", "placeholder": "Overrides model dropdown when set"}),
@@ -364,8 +380,8 @@ class OpenAIImageRelayGenerate:
         del seed  # Used by ComfyUI cache invalidation when re-rolling prompts
         if not prompt.strip():
             raise ValueError("Prompt must not be empty.")
-        token = resolve_api_key(api_key)
-        api_root = resolve_base_url()
+        api_root, allow_openai_env = resolve_base_url()
+        token = resolve_api_key(api_key, allow_openai_env=allow_openai_env)
         parsed_root = urlparse(api_root)
         allowed_host = parsed_root.hostname or ""
         allowed_port = parsed_root.port or 443
@@ -425,7 +441,7 @@ class OpenAIImageRelayEdit:
                 "model": (PRESET_MODELS, {"default": "gpt-image-2.6-lite"}),
                 "size": (PRESET_SIZES, {"default": "1024x1024"}),
                 "n": ("INT", {"default": 1, "min": 1, "max": 4, "step": 1}),
-                "api_key": ("STRING", {"default": "", "placeholder": "sk-... (or set OPENAI_API_KEY)"}),
+                "api_key": ("STRING", {"default": "", "placeholder": "sk-... (or set SIXSIXCODE_API_KEY)"}),
             },
             "optional": {
                 "mask": ("MASK",),
@@ -458,8 +474,8 @@ class OpenAIImageRelayEdit:
         del seed
         if not prompt.strip():
             raise ValueError("Prompt must not be empty.")
-        token = resolve_api_key(api_key)
-        api_root = resolve_base_url()
+        api_root, allow_openai_env = resolve_base_url()
+        token = resolve_api_key(api_key, allow_openai_env=allow_openai_env)
         parsed_root = urlparse(api_root)
         allowed_host = parsed_root.hostname or ""
         allowed_port = parsed_root.port or 443

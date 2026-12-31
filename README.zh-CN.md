@@ -37,9 +37,9 @@ pip install -r requirements.txt
 
 ## 配置说明
 
-推荐通过环境变量 `OPENAI_API_KEY`（或 `SIXSIXCODE_API_KEY`）注入密钥（分享工作流 JSON 时不会泄露 Key），也可以直接在节点面板填写 `api_key`。
+默认使用 66code 网关（`https://api.66code.cc/v1`）时，请通过环境变量 `SIXSIXCODE_API_KEY` 注入密钥（或在节点面板填写 `api_key`）。出于安全考虑，**仅当显式设置了 `OPENAI_BASE_URL` 时才会读取 `OPENAI_API_KEY`**，避免官方 OpenAI 密钥被意外发送到默认中转站。
 
-如需切换其他 OpenAI 兼容网关（如 OpenAI 官方），请在启动 ComfyUI 前设置环境变量 **`OPENAI_BASE_URL`** 或 **`SIXSIXCODE_BASE_URL`**（默认 `https://api.66code.cc/v1`）。出于安全考虑，节点不再将 `base_url` 暴露为工作流字段，且仅允许 `https://` 与同域名同端口的图片 URL 下载（禁用重定向）。
+如需切换其他 OpenAI 兼容网关（如 OpenAI 官方），请在启动 ComfyUI 前设置 **`OPENAI_BASE_URL`**（配合 `OPENAI_API_KEY`）或 **`SIXSIXCODE_BASE_URL`**（配合 `SIXSIXCODE_API_KEY`）。节点不将 `base_url` 暴露为工作流字段，且仅允许 `https://` 与同域名同端口的图片 URL 下载（禁用重定向）。
 
 ### 已验证网关示例：66code
 

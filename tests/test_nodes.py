@@ -24,13 +24,13 @@ class TestOpenAIImageRelayNodes(unittest.TestCase):
 
     def test_resolve_base_url_env_and_rejects_unsafe_urls(self):
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(nodes.resolve_base_url(), "https://api.66code.cc/v1")
+            self.assertEqual(nodes.resolve_base_url(), ("https://api.66code.cc/v1", False))
 
         with patch.dict(os.environ, {"OPENAI_BASE_URL": "https://api.openai.com"}, clear=True):
-            self.assertEqual(nodes.resolve_base_url(), "https://api.openai.com/v1")
+            self.assertEqual(nodes.resolve_base_url(), ("https://api.openai.com/v1", True))
 
         with patch.dict(os.environ, {"SIXSIXCODE_BASE_URL": "https://relay.example.test/v1/"}, clear=True):
-            self.assertEqual(nodes.resolve_base_url(), "https://relay.example.test/v1")
+            self.assertEqual(nodes.resolve_base_url(), ("https://relay.example.test/v1", False))
 
         for bad_url in (
             "http://127.0.0.1:8188/v1",
@@ -42,6 +42,45 @@ class TestOpenAIImageRelayNodes(unittest.TestCase):
         ):
             with self.assertRaises(ValueError, msg=bad_url):
                 nodes.normalize_base_url(bad_url)
+
+    def test_openai_api_key_not_sent_to_default_relay(self):
+        # Default 66code relay: OPENAI_API_KEY must be ignored (raise if SIXSIXCODE_API_KEY unset)
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "sk-official-openai"}, clear=True):
+            api_root, allow_openai = nodes.resolve_base_url()
+            self.assertEqual(api_root, "https://api.66code.cc/v1")
+            self.assertFalse(allow_openai)
+            with self.assertRaises(ValueError):
+                nodes.resolve_api_key("", allow_openai_env=allow_openai)
+
+        # Default 66code relay with SIXSIXCODE_API_KEY + OPENAI_API_KEY: must pick SIXSIXCODE_API_KEY only
+        with patch.dict(
+            os.environ,
+            {"OPENAI_API_KEY": "sk-official-openai", "SIXSIXCODE_API_KEY": "sk-66code-relay"},
+            clear=True,
+        ):
+            _, allow_openai = nodes.resolve_base_url()
+            self.assertEqual(nodes.resolve_api_key("", allow_openai_env=allow_openai), "sk-66code-relay")
+
+        # Explicit SIXSIXCODE_BASE_URL without OPENAI_BASE_URL: still must NOT send OPENAI_API_KEY
+        with patch.dict(
+            os.environ,
+            {"SIXSIXCODE_BASE_URL": "https://relay.example.test/v1", "OPENAI_API_KEY": "sk-official-openai"},
+            clear=True,
+        ):
+            _, allow_openai = nodes.resolve_base_url()
+            self.assertFalse(allow_openai)
+            with self.assertRaises(ValueError):
+                nodes.resolve_api_key("", allow_openai_env=allow_openai)
+
+        # Explicit OPENAI_BASE_URL: permits OPENAI_API_KEY
+        with patch.dict(
+            os.environ,
+            {"OPENAI_BASE_URL": "https://api.openai.com/v1", "OPENAI_API_KEY": "sk-official-openai"},
+            clear=True,
+        ):
+            _, allow_openai = nodes.resolve_base_url()
+            self.assertTrue(allow_openai)
+            self.assertEqual(nodes.resolve_api_key("", allow_openai_env=allow_openai), "sk-official-openai")
 
     def test_input_types_do_not_expose_base_url_widget(self):
         for cls in (nodes.OpenAIImageRelayGenerate, nodes.OpenAIImageRelayEdit):

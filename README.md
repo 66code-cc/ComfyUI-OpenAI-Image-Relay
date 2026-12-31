@@ -37,9 +37,9 @@ pip install -r requirements.txt
 
 ## Configuration
 
-Set `OPENAI_API_KEY` (or `SIXSIXCODE_API_KEY`) in your environment so workflows don't leak keys when shared, or fill `api_key` in the node.
+Set `SIXSIXCODE_API_KEY` in your environment for the default 66code relay (`https://api.66code.cc/v1`) so workflows don't leak keys when shared, or fill `api_key` in the node. For safety, **`OPENAI_API_KEY` is only read when `OPENAI_BASE_URL` is explicitly set**—an official OpenAI key is never sent to the default relay.
 
-To point at another OpenAI-compatible gateway (e.g. official OpenAI), set the operator environment variable **`OPENAI_BASE_URL`** or **`SIXSIXCODE_BASE_URL`** (defaults to `https://api.66code.cc/v1`). For security, `base_url` is intentionally not exposed as a workflow widget, must use `https://`, and reply image URLs are only downloaded from the same gateway host & port with redirects disabled.
+To point at another OpenAI-compatible gateway (e.g. official OpenAI), set the operator environment variable **`OPENAI_BASE_URL`** (with `OPENAI_API_KEY`) or **`SIXSIXCODE_BASE_URL`** (with `SIXSIXCODE_API_KEY`). For security, `base_url` is intentionally not exposed as a workflow widget, must use `https://`, and reply image URLs are only downloaded from the same gateway host & port with redirects disabled.
 
 ### Tested Gateway Example: 66code
 
